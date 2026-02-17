@@ -1,0 +1,392 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>KONE Command Center — Prototype</title>
+
+  <!-- Google Font -->
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;600;700&display=swap" rel="stylesheet">
+  <!-- Chart.js -->
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+
+  <style>
+    :root{
+      --kone-blue: #0072CE;
+      --bg-1: #071127;
+      --bg-2: #071b2b;
+      --card: #0f1724;
+      --muted: #93A3B8;
+      --glass: rgba(255,255,255,0.03);
+      --accent: #29b6f6;
+      --success: #21c07a;
+      --warning: #ffb020;
+      --danger: #ff4d4d;
+      --max-w: 1200px;
+    }
+
+    /* Reset & layout */
+    * { box-sizing: border-box; font-family: Inter, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial; }
+    html,body { height: 100%; margin: 0; padding: 0; overflow-x: hidden; background: linear-gradient(180deg,var(--bg-1) 0%, var(--bg-2) 100%); color: #e6f0fb; -webkit-font-smoothing:antialiased;}
+    .wrap { max-width: var(--max-w); margin: 24px auto; padding: 24px; }
+
+    /* Header */
+    header { display:flex; align-items:center; gap:14px; margin-bottom:12px; }
+    .logo { width:56px; height:56px; background:var(--kone-blue); border-radius:8px; display:flex; align-items:center; justify-content:center; font-weight:700; font-size:18px; color:#fff; }
+    .title { display:flex; flex-direction:column; }
+    .title h1 { margin:0; font-size:20px; font-weight:600; }
+    .subtitle { margin-top:6px; color:var(--muted); font-size:13px; }
+
+    /* Layout grid */
+    .grid { display:grid; grid-template-columns: 1fr 340px; gap:18px; align-items:start; }
+    @media (max-width: 980px){ .grid { grid-template-columns: 1fr; } .side { position: static; } }
+
+    /* Cards & panels */
+    .card { background: var(--card); padding:14px; border-radius:10px; box-shadow: 0 6px 18px rgba(2,6,23,0.6); }
+    .row { display:flex; gap:12px; }
+    .card h3 { margin:0 0 8px 0; font-size:13px; }
+    .value { font-size:22px; font-weight:700; color:#fff; }
+    .small { font-size:12px; color:var(--muted); }
+
+    /* top system cards */
+    .top-cards { display:flex; gap:12px; margin-bottom:12px; }
+    .top-cards .card { flex:1; min-width:0; }
+
+    /* right side */
+    .side { position:sticky; top:24px; }
+    .controls { display:flex; gap:8px; margin-top:10px; }
+    .btn { background:var(--kone-blue); border:none; padding:10px 12px; border-radius:8px; color:white; cursor:pointer; font-weight:600; }
+    .btn.secondary { background:transparent; border:1px solid rgba(255,255,255,0.06); color: #e6f0fb; font-weight:600; }
+
+    /* alerts */
+    .alerts { background: linear-gradient(90deg, rgba(255,46,46,0.06), rgba(255,140,0,0.03)); padding:12px; border-radius:8px; }
+    .alert-item { padding:8px; border-radius:8px; margin-bottom:8px; background: rgba(255,255,255,0.02); display:flex; justify-content:space-between; align-items:center; gap:8px; }
+    .protocol-log { height:96px; overflow:auto; font-size:13px; color:var(--muted); padding-right:6px; }
+
+    /* tabs / mode switches */
+    .tabs { display:flex; gap:8px; margin-top:8px; }
+    .tab { padding:8px 12px; border-radius:8px; background:transparent; border:1px solid rgba(255,255,255,0.04); cursor:pointer; color:#e6f0fb; font-weight:600;}
+    .tab.active { background: linear-gradient(90deg,var(--kone-blue),#00a1ff); }
+
+    /* hero status */
+    .hero { display:flex; align-items:center; gap:16px; justify-content:space-between; margin-bottom:12px; }
+    .hero-left { flex:1; }
+    .status-big { font-size:24px; font-weight:700; color: #e6f0fb; margin-top:8px; }
+    .status-dot { width:12px; height:12px; border-radius:50%; display:inline-block; margin-right:8px; }
+
+    /* chart */
+    .chart-area { display:flex; gap:14px; align-items:stretch; }
+    canvas { max-width:100%; height:220px !important; }
+
+    footer { color:var(--muted); font-size:12px; margin-top:14px; }
+
+    /* small helpers */
+    .muted { color:var(--muted); font-size:13px; }
+    img.mock { width:100%; height:86px; object-fit:cover; border-radius:8px; opacity:0.98; }
+  </style>
+</head>
+
+<body>
+  <div class="wrap">
+    <header>
+      <div class="logo">KC</div>
+      <div class="title">
+        <h1>KONE Command Center — Prototype</h1>
+        <!-- Subtitle with middle bullets (use Option+8 or •) -->
+        <div class="subtitle">Unified visibility • Predictive insights • Emergency automation</div>
+      </div>
+    </header>
+
+    <!-- Hero / status area -->
+    <div class="hero card">
+      <div class="hero-left">
+        <div class="small">System Status</div>
+        <div class="status-big"><span class="status-dot" id="statusDot" style="background:var(--success)"></span><span id="bigStatus">All Operational</span></div>
+        <div class="small" style="margin-top:6px">Elevators online: <strong id="elevOnline">6</strong> • Doors locked: <strong id="doorsLocked">3</strong></div>
+      </div>
+
+      <div style="width:320px">
+        <div style="display:flex;gap:8px;align-items:center;justify-content:flex-end">
+          <button class="btn" id="simulateFire">Simulate Fire</button>
+          <button class="btn secondary" id="clearAlerts">Clear Alerts</button>
+        </div>
+        <div style="margin-top:10px" class="muted">Last update: <span id="lastUpdate">--:--:--</span></div>
+      </div>
+    </div>
+
+    <div class="grid">
+      <!-- Left / Main column -->
+      <main>
+        <!-- Top small cards -->
+        <div class="top-cards">
+          <div class="card">
+            <h3>Elevator System</h3>
+            <div style="display:flex;justify-content:space-between;align-items:center">
+              <div>
+                <div id="elevatorStatus" class="value">All Operational</div>
+                <div class="small">Active Alerts: <span id="elevAlertsCount">0</span></div>
+              </div>
+              <div style="text-align:right">
+                <div class="small">Avg. trip time</div>
+                <div class="value">24s</div>
+              </div>
+            </div>
+          </div>
+
+          <div class="card">
+            <h3>HVAC</h3>
+            <div class="value" id="hvacTemp">22°C</div>
+            <div class="small">Energy: <span id="energyUsage">4.2 kWh</span></div>
+          </div>
+
+          <div class="card">
+            <h3>Security</h3>
+            <div class="value" id="securityState">Normal</div>
+            <div class="small">Cameras online: 12</div>
+          </div>
+        </div>
+
+        <!-- Predictive Insights -->
+        <div class="card">
+          <div style="display:flex;justify-content:space-between;align-items:center">
+            <h3 style="margin:0">Predictive Insights</h3>
+            <div class="small">Model: Rule-based demo</div>
+          </div>
+
+          <div class="chart-area" style="margin-top:12px">
+            <canvas id="trendChart"></canvas>
+
+            <div style="width:260px">
+              <div class="alerts">
+                <div style="font-weight:700;margin-bottom:8px">Live Alerts</div>
+                <div id="alertsList"></div>
+              </div>
+              <div style="margin-top:12px" class="small">Predictive rule: vibration > 7.5 → maintenance</div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Crisis Simulation -->
+        <div class="card" style="margin-top:12px">
+          <h3 style="margin:0">Crisis Simulation</h3>
+          <div class="small" style="margin-top:8px">Trigger an emergency to demonstrate automated response protocols.</div>
+
+          <div style="display:flex;gap:12px;margin-top:12px;align-items:flex-start">
+            <div style="flex:1">
+              <div class="card" style="padding:10px;background:rgba(255,255,255,0.02)">
+                <div style="font-weight:700;margin-bottom:6px">Automated Protocol Log</div>
+                <div id="protocolLog" class="protocol-log muted"></div>
+              </div>
+            </div>
+
+            <div style="width:260px">
+              <div style="font-weight:700;margin-bottom:8px">Digital Twin (Mock)</div>
+              <img class="mock" src="https://images.unsplash.com/photo-1542317854-5c4d9f63f4b6?q=80&w=1200&auto=format&fit=crop&crop=faces&sat=-50" alt="digital twin mock">
+            </div>
+          </div>
+        </div>
+
+        <footer>Prototype demo — simulated data. Built for KONE Elevate 2025 Hackathon.</footer>
+      </main>
+
+      <!-- Right / Side column -->
+      <aside class="side">
+        <div class="card">
+          <div style="display:flex;justify-content:space-between;align-items:center">
+            <div>
+              <div style="font-weight:700">Quick Controls</div>
+              <div class="small">Simulate devices & AI</div>
+            </div>
+          </div>
+
+          <div style="margin-top:12px">
+            <div class="small">System Health</div>
+            <div style="display:flex;gap:8px;align-items:center;margin-top:8px">
+              <span class="status-dot" style="background:var(--success)"></span>
+              <div class="small">Operational</div>
+            </div>
+          </div>
+
+          <div style="margin-top:12px">
+            <div class="small">Simulate parameters</div>
+            <div class="tabs" style="margin-top:8px">
+              <button class="tab active" id="tabNormal">Normal</button>
+              <button class="tab" id="tabStress">Stress</button>
+              <button class="tab" id="tabFault">Fault</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="card" style="margin-top:12px">
+          <div style="font-weight:700">System Summary</div>
+          <div style="margin-top:8px" class="small">Last update: <span id="lastUpdateSide">--:--</span></div>
+
+          <div style="margin-top:12px">
+            <div class="small">Elevator uptime</div>
+            <div style="font-weight:700">99.2%</div>
+          </div>
+
+          <div style="margin-top:12px">
+            <div class="small">Estimated Savings</div>
+            <div style="font-weight:700">₹1,20,000 / year</div>
+          </div>
+        </div>
+      </aside>
+    </div>
+  </div>
+
+  <script>
+    // ---------- State & DOM ----------
+    const state = {
+      hvacTemp: 22,
+      energyUsage: 4.2,
+      elevatorsOnline: 6,
+      elevAlerts: 0,
+      security: 'Normal',
+      vibration: 2.0,
+      mode: 'normal',
+    };
+
+    const hvacTempEl = document.getElementById('hvacTemp');
+    const energyEl = document.getElementById('energyUsage');
+    const elevAlertsCountEl = document.getElementById('elevAlertsCount');
+    const elevOnlineEl = document.getElementById('elevOnline');
+    const elevatorStatusEl = document.getElementById('elevatorStatus');
+    const securityEl = document.getElementById('securityState');
+    const lastUpdateEl = document.getElementById('lastUpdate');
+    const lastUpdateSideEl = document.getElementById('lastUpdateSide');
+    const bigStatusEl = document.getElementById('bigStatus');
+    const statusDotEl = document.getElementById('statusDot');
+    const alertsListEl = document.getElementById('alertsList');
+    const protocolLogEl = document.getElementById('protocolLog');
+
+    // ---------- Chart Setup ----------
+    const ctx = document.getElementById('trendChart').getContext('2d');
+    const initial = Array.from({length: 30}, (_, i) => 20 + Math.sin(i/3) + Math.random()*2);
+    const chart = new Chart(ctx, {
+      type: 'line',
+      data: { labels: initial.map((_,i)=>''), datasets: [{ label: 'HVAC Temp (°C)', data: initial, fill: true, tension: 0.3, backgroundColor: 'rgba(0,114,206,0.12)', borderColor: 'rgba(0,114,206,0.9)', pointRadius: 0 }]},
+      options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { display: false } }, scales: { x: { display: false }, y: { beginAtZero: false }}}
+    });
+
+    // ---------- Helpers ----------
+    function logProtocol(text){
+      const p = document.createElement('div');
+      p.textContent = `[${new Date().toLocaleTimeString()}] ${text}`;
+      protocolLogEl.prepend(p);
+    }
+
+    function addAlert(text, level='warning'){
+      const div = document.createElement('div');
+      div.className = 'alert-item';
+      const color = level === 'critical' ? 'color:' + (getComputedStyle(document.documentElement).getPropertyValue('--danger') || '#ff6b6b') : 'color:#ffb86b';
+      div.innerHTML = `<div style="max-width:78%">${text}</div><div style="${color};font-weight:700">${level}</div>`;
+      alertsListEl.prepend(div);
+      state.elevAlerts++;
+      elevAlertsCountEl.innerText = state.elevAlerts;
+      updateStatusBadge();
+    }
+
+    function clearAlerts(){
+      alertsListEl.innerHTML = '';
+      protocolLogEl.innerHTML = '';
+      state.elevAlerts = 0;
+      elevAlertsCountEl.innerText = 0;
+      state.security = 'Normal';
+      securityEl.innerText = state.security;
+      updateStatusBadge();
+    }
+
+    function updateStatusBadge(){
+      if(state.elevAlerts > 0){
+        bigStatusEl.innerText = 'Attention Required';
+        statusDotEl.style.background = 'var(--warning)';
+        document.getElementById('elevatorStatus').innerText = 'Degraded';
+      } else {
+        bigStatusEl.innerText = 'All Operational';
+        statusDotEl.style.background = 'var(--success)';
+        document.getElementById('elevatorStatus').innerText = 'All Operational';
+      }
+    }
+
+    // ---------- Simulation Logic ----------
+    function simulateStep(){
+      const m = state.mode;
+      if(m === 'normal'){
+        state.hvacTemp += (Math.random()-0.5)*0.6;
+        state.vibration = 1 + Math.random()*1.5;
+        state.energyUsage = 3.5 + Math.random()*1.2;
+      } else if(m === 'stress'){
+        state.hvacTemp += (Math.random())*1.2;
+        state.vibration = 2.5 + Math.random()*3.0;
+        state.energyUsage = 4.5 + Math.random()*2.0;
+      } else if(m === 'fault'){
+        state.hvacTemp += (Math.random())*2.5;
+        state.vibration = 5 + Math.random()*4.5;
+        state.energyUsage = 6 + Math.random()*2.5;
+      }
+
+      // update UI fields
+      hvacTempEl.innerText = Math.round(state.hvacTemp) + '°C';
+      energyEl.innerText = state.energyUsage.toFixed(1) + ' kWh';
+      elevOnlineEl.innerText = state.elevatorsOnline;
+      securityEl.innerText = state.security;
+      lastUpdateEl.innerText = new Date().toLocaleTimeString();
+      lastUpdateSideEl.innerText = new Date().toLocaleTimeString();
+
+      // update chart
+      chart.data.datasets[0].data.push(state.hvacTemp);
+      chart.data.datasets[0].data.shift();
+      chart.update();
+
+      // predictive rules
+      if(state.vibration > 7.5){
+        addAlert(`Vibration anomaly: ${state.vibration.toFixed(2)} — schedule maintenance.`, 'critical');
+        logProtocol('Predictive alert: vibration anomaly detected.');
+      } else if(state.vibration > 4.0){
+        addAlert(`Vibration rising: ${state.vibration.toFixed(2)} — monitor closely.`, 'warning');
+      }
+
+      if(state.hvacTemp > 45){
+        addAlert(`Overheating detected: ${Math.round(state.hvacTemp)}°C — immediate action recommended.`, 'critical');
+      }
+    }
+
+    // ---------- Controls ----------
+    document.getElementById('simulateFire').addEventListener('click', ()=>{
+      addAlert('Fire detected in Zone 3 — activating emergency protocols.', 'critical');
+      logProtocol('Elevator recall initiated: All elevators returning to Ground Floor.');
+      logProtocol('HVAC switched to Ventilation Mode. Smoke extraction ON.');
+      logProtocol('Doors unlocked for evacuation. Security notified.');
+      state.security = 'Alert';
+      securityEl.innerText = state.security;
+      state.elevatorsOnline = Math.max(0, state.elevatorsOnline - 1);
+      document.getElementById('elevatorStatus').innerText = 'Recall in progress';
+      state.hvacTemp += 8 + Math.random()*4;
+      updateStatusBadge();
+    });
+
+    document.getElementById('clearAlerts').addEventListener('click', clearAlerts);
+
+    // mode tabs
+    function setMode(m){
+      state.mode = m;
+      document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
+      if(m === 'normal') document.getElementById('tabNormal').classList.add('active');
+      if(m === 'stress') document.getElementById('tabStress').classList.add('active');
+      if(m === 'fault') document.getElementById('tabFault').classList.add('active');
+      logProtocol('Simulation mode: ' + m.toUpperCase());
+    }
+
+    document.getElementById('tabNormal').addEventListener('click', ()=>setMode('normal'));
+    document.getElementById('tabStress').addEventListener('click', ()=>setMode('stress'));
+    document.getElementById('tabFault').addEventListener('click', ()=>setMode('fault'));
+
+    // initialize
+    setMode('normal');
+    simulateStep();
+    const simInterval = setInterval(simulateStep, 2000);
+
+  </script>
+</body>
+</html>
